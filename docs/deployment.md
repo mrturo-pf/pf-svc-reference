@@ -153,7 +153,7 @@ Configure GitHub Actions inputs and Secret Manager resources as follows:
 | --- | --- | --- |
 | `GCP_PROJECT_ID` | GitHub Actions secret | GCP project ID used by the WIF deployment workflow. |
 | `PF_SVC_REFERENCE_DATABASE_URL` | Secret Manager | Database connection string injected as `PF_SVC_REFERENCE_DATABASE_URL` at runtime. |
-| `PF_SVC_REFERENCE_API_KEY` | Secret Manager | API key for client authentication. |
+| `PF_SVC_API_KEY` | Secret Manager | API key for client authentication. |
 | `GCP_CLOUD_SQL_INSTANCE` | GitHub Actions secret, optional | Cloud SQL instance in `PROJECT:REGION:INSTANCE` format. |
 | `MAIL_SERVER` | Yes | SMTP server hostname (e.g. `smtp.gmail.com`). |
 | `MAIL_PORT` | Yes | SMTP port (e.g. `587` for STARTTLS). |
@@ -188,7 +188,7 @@ The pipeline supports two database configurations, controlled by the optional `G
 | **CPU** | `1` | Single vCPU |
 | **Port** | `8001` | Cloud Run injects `PORT` env var (matches the port used in dev) |
 | **Service account** | `pf-svc-reference@<PROJECT>.iam.gserviceaccount.com` | Needs `roles/secretmanager.secretAccessor` |
-| **Secrets** | `PF_SVC_REFERENCE_DATABASE_URL` and `PF_SVC_REFERENCE_API_KEY` from Secret Manager | Never use `--set-env-vars` |
+| **Secrets** | `PF_SVC_REFERENCE_DATABASE_URL` and `PF_SVC_API_KEY` from Secret Manager | Never use `--set-env-vars` |
 
 The application database engine uses the approved `pf-db` connection contract:
 `pool_size=5`, `max_overflow=0`, `pool_pre_ping=True`, and
@@ -257,7 +257,7 @@ gcloud run deploy pf-svc-reference \
   --image=us-central1-docker.pkg.dev/PROJECT_ID/pf-svc-reference/app:manual \
   --region=us-central1 \
   --platform=managed \
-  --set-secrets=PF_SVC_REFERENCE_DATABASE_URL=pf-db-url:latest,PF_SVC_REFERENCE_API_KEY=pf-svc-reference-api-key:latest \
+  --set-secrets=PF_SVC_REFERENCE_DATABASE_URL=pf-db-url:latest,PF_SVC_API_KEY=pf-svc-reference-api-key:latest \
   --min-instances=0 \
   --max-instances=2 \
   --memory=512Mi \
@@ -344,7 +344,7 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
 
 ### Service returns 403: "Invalid API key"
 
-**Cause:** `PF_SVC_REFERENCE_API_KEY` mismatch or not set.
+**Cause:** `PF_SVC_API_KEY` mismatch or not set.
 
 **Solution:**
 1. Verify secret value in Secret Manager matches client key

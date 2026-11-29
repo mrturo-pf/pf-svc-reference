@@ -41,7 +41,7 @@ All endpoints except `GET /health` require the `X-API-Key` header.
 **Swagger UI:**
 1. Open `http://localhost:8001/docs`
 2. Click **Authorize** button (top right)
-3. Enter your API key from `.env` (`PF_SVC_REFERENCE_API_KEY`)
+3. Enter your API key from `.env` (`PF_SVC_API_KEY`)
 4. Click **Authorize** then **Close**
 
 **curl:**
