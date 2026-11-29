@@ -69,7 +69,7 @@ gate is used.
 The current GCP facade is:
 
 ```text
-https://pf-backend-gateway-poc-88uq0qjn.uc.gateway.dev/reference/*
+https://pf-svc-88uq0qjn.uc.gateway.dev/reference/*
 ```
 
 It routes through `pf-svc-gateway-proxy` and preserves application `X-API-Key` and
