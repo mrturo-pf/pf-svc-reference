@@ -120,6 +120,9 @@ jobs:
       database_secret_name: PF_SVC_REFERENCE_DATABASE_URL
       workload_identity_provider: projects/646185261155/locations/global/workloadIdentityPools/github-actions/providers/github-actions-oidc
       deployer_service_account: pf-svc-reference-deployer@coreassistant-474022.iam.gserviceaccount.com
-      smoke_url: https://pf-svc-88uq0qjn.uc.gateway.dev/reference/health
+      # Use the private Cloud Run URL for the IAM-authenticated deploy smoke.
+      # The public gateway requires an Identity Platform user JWT, while this
+      # workflow mints a Cloud Run IAM identity token for the deployer service account.
+      smoke_url: ''
       smoke_requires_auth: true
     secrets: inherit
