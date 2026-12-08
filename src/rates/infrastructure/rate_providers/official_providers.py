@@ -54,6 +54,12 @@ def _fetch_url(url: str, timeout_seconds: int) -> str:
         )
 
 
+def _close_http_error(error: BaseException) -> None:
+    """Close urllib HTTP error bodies to release temporary response files."""
+    if isinstance(error, HTTPError):
+        error.close()
+
+
 def _proxy_is_reachable(proxy_url: str, timeout: float = 2.0) -> bool:
     """Return True if a TCP connection to the proxy host:port succeeds."""
     parsed = urlparse(proxy_url)
@@ -418,6 +424,7 @@ class MindicadorRateProvider(_FetchRateEntryMixin):
                 await asyncio.to_thread(self._fetcher, url, self._timeout_seconds)
             )
         except (HTTPError, URLError, json.JSONDecodeError, TimeoutError) as exc:
+            _close_http_error(exc)
             _log.warning(
                 "mindicador_fetch_failed",
                 indicator=indicator,
@@ -570,6 +577,7 @@ class SiiIndicatorsProvider(_SiiBaseProvider, _FetchRateEntryMixin):
         try:
             html = await asyncio.to_thread(self._fetcher, url, self._timeout_seconds)
         except (HTTPError, URLError, TimeoutError) as exc:
+            _close_http_error(exc)
             _log.warning("sii_fetch_failed", url=url, error=str(exc))
             self._rows_cache[year] = {}
             return {}
@@ -691,6 +699,7 @@ class SiiIncomeTaxBracketProvider(_SiiBaseProvider):
         try:
             html = await asyncio.to_thread(self._fetcher, url, self._timeout_seconds)
         except (HTTPError, URLError) as exc:
+            _close_http_error(exc)
             _log.warning("sii_income_tax_fetch_failed", url=url, error=str(exc))
             return []
 
@@ -750,6 +759,7 @@ class BcchSeriesProvider(_FetchRateEntryMixin):
                 await asyncio.to_thread(self._fetcher, url, self._timeout_seconds)
             )
         except (HTTPError, URLError, json.JSONDecodeError, TimeoutError) as exc:
+            _close_http_error(exc)
             _log.warning("bcch_fetch_failed", code=code, error=str(exc))
             return []
 
