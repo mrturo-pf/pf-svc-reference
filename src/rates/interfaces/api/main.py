@@ -132,12 +132,16 @@ async def lifespan(application: FastAPI):  # type: ignore[type-arg]
         port=_parsed.port,
         database=_parsed.path.lstrip("/"),
     )
-    sync_task = asyncio.create_task(_run_startup_sync())
+    sync_task = None
+    if settings.startup_market_data_sync:
+        sync_task = asyncio.create_task(_run_startup_sync())
+    else:
+        logger.info("startup_market_data_sync_disabled")
     application.state.market_data_sync_task = sync_task
     try:
         yield
     finally:
-        if not sync_task.done():
+        if sync_task is not None and not sync_task.done():
             sync_task.cancel()
             with suppress(asyncio.CancelledError):
                 await sync_task

@@ -12,6 +12,7 @@ class Settings(BaseSettings):
         validation_alias="pf_svc_reference_database_url",
     )
     rate_provider_timeout_seconds: int = 10
+    startup_market_data_sync: bool = True
     http_proxy: str | None = None
 
     @field_validator("http_proxy", mode="before")
