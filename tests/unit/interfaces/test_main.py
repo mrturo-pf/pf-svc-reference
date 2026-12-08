@@ -163,6 +163,17 @@ async def test_startup_sync_logs_completion(
 
 
 @pytest.mark.asyncio
+async def test_lifespan_disables_startup_sync(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Lifespan can disable duplicate startup sync for scheduled production runs."""
+    monkeypatch.setattr(app_module.settings, "startup_market_data_sync", False)
+
+    async with app_module.lifespan(app_module.app):
+        assert app_module.app.state.market_data_sync_task is None
+
+
+@pytest.mark.asyncio
 async def test_lifespan_cancels_running_task(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
