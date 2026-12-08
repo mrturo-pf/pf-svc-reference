@@ -1,10 +1,11 @@
 """Tests for rate providers."""
 
+import io
 import socket
 from datetime import date
 from decimal import Decimal
 from pathlib import Path
-from urllib.error import URLError
+from urllib.error import HTTPError, URLError
 
 import pytest
 
@@ -25,6 +26,7 @@ from rates.infrastructure.rate_providers.official_providers import (
     _build_monthly_income_tax_brackets,
     _extract_income_tax_month_rows,
     _extract_sii_rows,
+    _close_http_error,
     _fetch_url,
     _proxy_is_reachable,
     _resolve_ipc_base_period,
@@ -735,6 +737,13 @@ def test_rate_provider_helpers_cover_local_fetch_and_edge_parsing(
     sample.write_text('{"ok": true}', encoding="utf-8")
 
     assert '"ok": true' in _fetch_url(sample.as_uri(), 5)
+
+    error_body = io.BytesIO(b"server error")
+    http_error = HTTPError(
+        "https://provider.example", 500, "server error", {}, error_body
+    )
+    _close_http_error(http_error)
+    assert error_body.closed
 
     # _proxy_is_reachable: reachable when a server listens, unreachable otherwise.
     with socket.socket() as srv:
