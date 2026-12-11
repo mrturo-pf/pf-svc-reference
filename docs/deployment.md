@@ -72,9 +72,16 @@ The current GCP facade is:
 https://pf-svc-88uq0qjn.uc.gateway.dev/reference/*
 ```
 
-It routes through `pf-svc-gateway-proxy` and preserves application `X-API-Key` and
-`X-Request-ID`. The direct Cloud Run URL remains available as the rollback path; direct
+It routes through `pf-svc-gateway-proxy`, which requires a valid Identity Platform JWT for
+every business endpoint and preserves `X-Request-ID`. This service itself performs no
+application-level authentication. The direct Cloud Run URL remains available as the rollback path; direct
 URL enforcement is not enabled.
+
+## Health probes
+
+`GET /health` is liveness only: it does not touch the database and needs no user JWT.
+Cloud Run's native startup and liveness probes call it; the deploy smoke test also uses
+it.
 
 ## Request correlation
 
@@ -153,7 +160,6 @@ Configure GitHub Actions inputs and Secret Manager resources as follows:
 | --- | --- | --- |
 | `GCP_PROJECT_ID` | GitHub Actions secret | GCP project ID used by the WIF deployment workflow. |
 | `PF_SVC_REFERENCE_DATABASE_URL` | Secret Manager | Database connection string injected as `PF_SVC_REFERENCE_DATABASE_URL` at runtime. |
-| `PF_SVC_API_KEY` | Secret Manager | API key for client authentication. |
 | `GCP_CLOUD_SQL_INSTANCE` | GitHub Actions secret, optional | Cloud SQL instance in `PROJECT:REGION:INSTANCE` format. |
 | `MAIL_SERVER` | Yes | SMTP server hostname (e.g. `smtp.gmail.com`). |
 | `MAIL_PORT` | Yes | SMTP port (e.g. `587` for STARTTLS). |
@@ -188,7 +194,7 @@ The pipeline supports two database configurations, controlled by the optional `G
 | **CPU** | `1` | Single vCPU |
 | **Port** | `8001` | Cloud Run injects `PORT` env var (matches the port used in dev) |
 | **Service account** | `pf-svc-reference@<PROJECT>.iam.gserviceaccount.com` | Needs `roles/secretmanager.secretAccessor` |
-| **Secrets** | `PF_SVC_REFERENCE_DATABASE_URL` and `PF_SVC_API_KEY` from Secret Manager | Never use `--set-env-vars` |
+| **Secrets** | `PF_SVC_REFERENCE_DATABASE_URL` from Secret Manager | Never use `--set-env-vars` |
 
 The application database engine uses the approved `pf-db` connection contract:
 `pool_size=5`, `max_overflow=0`, `pool_pre_ping=True`, and
@@ -226,7 +232,6 @@ The full bootstrap sequence (enable APIs, create Artifact Registry repository, C
 3. Create Secret Manager secrets:
    ```bash
    echo -n "postgresql+asyncpg://..." | gcloud secrets create pf-db-url --data-file=-
-   echo -n "your-secure-api-key" | gcloud secrets create pf-svc-reference-api-key --data-file=-
    ```
 
 4. Create service account and grant permissions:
@@ -257,7 +262,7 @@ gcloud run deploy pf-svc-reference \
   --image=us-central1-docker.pkg.dev/PROJECT_ID/pf-svc-reference/app:manual \
   --region=us-central1 \
   --platform=managed \
-  --set-secrets=PF_SVC_REFERENCE_DATABASE_URL=pf-db-url:latest,PF_SVC_API_KEY=pf-svc-reference-api-key:latest \
+  --set-secrets=PF_SVC_REFERENCE_DATABASE_URL=pf-db-url:latest \
   --min-instances=0 \
   --max-instances=2 \
   --memory=512Mi \
@@ -342,14 +347,17 @@ gcloud projects add-iam-policy-binding PROJECT_ID \
 2. If using Cloud SQL, ensure proxy sidecar is configured
 3. Check pf-db is accepting connections
 
-### Service returns 403: "Invalid API key"
+### Service returns 401/403
 
-**Cause:** `PF_SVC_API_KEY` mismatch or not set.
+**Cause:** this service does not authenticate callers (the `X-API-Key` / `PF_SVC_API_KEY`
+mechanism was retired). A `401`/`403` comes from the API Gateway, `pf-svc-gateway-proxy`
+(missing or invalid Identity Platform JWT), or Cloud Run IAM (caller lacks
+`roles/run.invoker`).
 
 **Solution:**
-1. Verify secret value in Secret Manager matches client key
-2. Check Cloud Run environment has the secret injected
-3. Test with `/health` endpoint (no auth required)
+1. Confirm the caller sends a valid user JWT through the gateway
+2. For direct Cloud Run diagnostics, confirm the caller identity has `roles/run.invoker`
+3. Test with `/health` endpoint (liveness only; needs no user JWT)
 
 ### Trivy scan blocks deployment
 

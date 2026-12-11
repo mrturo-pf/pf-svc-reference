@@ -27,35 +27,50 @@ X-Request-ID: 550e8400-e29b-41d4-a716-446655440000
 http://localhost:8001
 ```
 
-**Production:**
-```
-https://pf-svc-reference-<hash>-uc.a.run.app
-```
+**Production:** through the API Gateway (`/reference/*`); see
+[`deployment.md`](deployment.md#api-gateway-facade). Direct Cloud Run URLs are not a
+consumer endpoint.
 
 ## Authentication
 
-All endpoints except `GET /health` require the `X-API-Key` header.
+This service implements **no application-level authentication**: it does not read
+or validate `X-API-Key`, an `Authorization` header, or any user token, and it
+declares no OpenAPI security scheme. The retired `X-API-Key` / `PF_SVC_API_KEY`
+mechanism no longer exists. Access control is applied outside the application:
 
-### Setting the API key
+- **Production:** traffic reaches this service only through the GCP API Gateway and
+  `pf-svc-gateway-proxy`, which calls it with its IAM service identity. The proxy
+  requires a valid Identity Platform user JWT for every business endpoint. Authentication
+  does not change the response: reference data (`REF_` tables) is global and is not
+  scoped to a user or workspace. Direct Cloud Run URLs are restricted to the
+  gateway/proxy path, controlled rollback, and authorized operator diagnostics.
+- **`pf-svc-income`:** currently calls this service directly with a Cloud Run URL and a
+  Google identity token. This is a transitional path, not the final architecture.
+- **Health probes:** `GET /health` is liveness only and needs no user JWT. Cloud Run
+  startup and liveness probes call it natively.
+- **Local development:** the service runs unauthenticated on `localhost`; call it
+  directly with no credentials.
 
-**Swagger UI:**
-1. Open `http://localhost:8001/docs`
-2. Click **Authorize** button (top right)
-3. Enter your API key from `.env` (`PF_SVC_API_KEY`)
-4. Click **Authorize** then **Close**
+### Calling the service locally
+
+**Swagger UI:** open `http://localhost:8001/docs` and use **Try it out**; there is no
+**Authorize** step.
 
 **curl:**
 ```bash
-curl -H "X-API-Key: your-api-key-here" http://localhost:8001/monetary-units
+curl http://localhost:8001/monetary-units
 ```
 
 **Python requests:**
 ```python
 import requests
 
-headers = {"X-API-Key": "your-api-key-here"}
-response = requests.get("http://localhost:8001/monetary-units", headers=headers)
+response = requests.get("http://localhost:8001/monetary-units")
 ```
+
+Through the gateway, callers present an Identity Platform user JWT as defined by the
+API Gateway and `pf-svc-gateway-proxy` (not by this service). An optional `X-Request-ID` (canonical UUIDv4) is
+accepted everywhere and echoed back.
 
 ### Response codes
 
@@ -63,7 +78,7 @@ response = requests.get("http://localhost:8001/monetary-units", headers=headers)
 |---|---|
 | `200` | Success |
 | `400` | Invalid `X-Request-ID`; reason code is `request_id_malformed` or `request_id_too_long` |
-| `401` | Missing or invalid `X-API-Key` |
+| `401` / `403` | Not returned by this service; the gateway/proxy rejects missing or invalid credentials before the request reaches it |
 | `404` | Resource not found |
 | `422` | Validation error (invalid parameters) |
 | `500` | Internal server error |
@@ -109,7 +124,7 @@ old name implied it only returned fiat currencies.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" http://localhost:8001/monetary-units
+curl http://localhost:8001/monetary-units
 ```
 
 ---
@@ -148,10 +163,10 @@ List all exchange rates, optionally filtered by currency.
 **Example:**
 ```bash
 # All rates
-curl -H "X-API-Key: your-key" http://localhost:8001/exchange-rates
+curl http://localhost:8001/exchange-rates
 
 # USD only
-curl -H "X-API-Key: your-key" http://localhost:8001/exchange-rates?currency_code=USD
+curl http://localhost:8001/exchange-rates?currency_code=USD
 ```
 
 #### Get exchange rate value
@@ -177,8 +192,7 @@ Get the CLP value for a currency on a specific date.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  "http://localhost:8001/exchange-rates/value?currency_code=USD&rate_date=2024-01-15"
+curl "http://localhost:8001/exchange-rates/value?currency_code=USD&rate_date=2024-01-15"
 ```
 
 #### Batch exchange rate values
@@ -272,7 +286,7 @@ field doesn't apply to the endpoint you called is always `0`):
 
 **Example (manual entry):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"exchange_rates": [{"currency_code": "USD", "rate_date": "2024-01-15", "value_clp": "897.50"}]}' \
   http://localhost:8001/exchange-rates/refresh
@@ -280,7 +294,7 @@ curl -X POST -H "X-API-Key: your-key" \
 
 **Example (provider fetch -- pf-svc-reference resolves the value itself):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"fetch_exchange_rates": [{"currency_code": "USD", "rate_date": "2024-01-16"}]}' \
   http://localhost:8001/exchange-rates/refresh
@@ -369,7 +383,7 @@ endpoints.
 
 **Example (synchronous):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{}' \
   http://localhost:8001/exports/financial-data
@@ -377,7 +391,7 @@ curl -X POST -H "X-API-Key: your-key" \
 
 **Example (async, large historical backfill):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"lookback_days": 6100, "forward_days": 30, "async": true}' \
   http://localhost:8001/exports/financial-data
@@ -446,8 +460,7 @@ While it is still running, the same shape looks like this instead:
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  http://localhost:8001/exports/jobs/42
+curl http://localhost:8001/exports/jobs/42
 ```
 
 ---
@@ -477,8 +490,7 @@ currently `running`.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  "http://localhost:8001/exports/jobs?status=failed&limit=20"
+curl "http://localhost:8001/exports/jobs?status=failed&limit=20"
 ```
 
 #### Stop a running/pending export job
@@ -513,7 +525,7 @@ twice on the same job is safe (idempotent).
 
 **Example:**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   http://localhost:8001/exports/jobs/42/stop
 ```
 
@@ -540,7 +552,7 @@ omitted from the response rather than reported as stopped.
 
 **Example:**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   http://localhost:8001/exports/jobs/stop
 ```
 
@@ -582,10 +594,10 @@ List all economic indices, optionally filtered by code.
 **Example:**
 ```bash
 # All indices
-curl -H "X-API-Key: your-key" http://localhost:8001/economic-indices
+curl http://localhost:8001/economic-indices
 
 # UF only
-curl -H "X-API-Key: your-key" http://localhost:8001/economic-indices?code=UF
+curl http://localhost:8001/economic-indices?code=UF
 ```
 
 #### Get economic index value
@@ -613,8 +625,7 @@ Get the value for an economic index in a specific period.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  "http://localhost:8001/economic-indices/value?code=UF&year=2024&month=1"
+curl "http://localhost:8001/economic-indices/value?code=UF&year=2024&month=1"
 ```
 
 #### Batch economic index values
@@ -734,7 +745,7 @@ this endpoint never touches exchange rates:
 
 **Example (manual entry):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"economic_indices": [{"code": "IPC_CL", "period_year": 2024, "period_month": 1, "index_value": "125.50"}]}' \
   http://localhost:8001/economic-indices/refresh
@@ -742,7 +753,7 @@ curl -X POST -H "X-API-Key: your-key" \
 
 **Example (provider fetch -- historical backfill, one year at a time):**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"fetch_economic_indices": [
     {"code": "IPC_CL", "period_year": 2013, "period_month": 1},
@@ -782,8 +793,7 @@ Get the tax bracket matching a reference date and taxable base.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  "http://localhost:8001/income-tax-brackets?reference_date=2024-01-15&taxable_base_utm=10.5"
+curl "http://localhost:8001/income-tax-brackets?reference_date=2024-01-15&taxable_base_utm=10.5"
 ```
 
 #### List brackets for a year
@@ -821,8 +831,7 @@ List all tax brackets for a specific year.
 
 **Example:**
 ```bash
-curl -H "X-API-Key: your-key" \
-  "http://localhost:8001/income-tax-brackets/list?year=2024"
+curl "http://localhost:8001/income-tax-brackets/list?year=2024"
 ```
 
 #### Refresh income tax brackets
@@ -851,7 +860,7 @@ Fetch and persist official tax brackets for a year.
 
 **Example:**
 ```bash
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"year": 2024}' \
   http://localhost:8001/income-tax-brackets/refresh
@@ -902,22 +911,20 @@ syncs (e.g. a daily/weekly cron), not for a historical backfill of
 **Example:**
 ```bash
 # Use defaults
-curl -X POST -H "X-API-Key: your-key" http://localhost:8001/sync
+curl -X POST http://localhost:8001/sync
 
 # Custom exchange-rate window (does not affect economic indices)
-curl -X POST -H "X-API-Key: your-key" \
+curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"lookback_days": 180, "forward_days": 60}' \
   http://localhost:8001/sync
 ```
 
 **Note:** UF includes pre-published future values (Banco Central publishes UF up to 3 months ahead).
-The JSON property names must be quoted, and the API key header must include a
-value. For example:
+The JSON property names must be quoted. For example:
 
 ```bash
-curl --location 'https://pf-svc-reference-<hash>-uc.a.run.app/sync' \
-  --header 'X-API-Key: your-key' \
+curl --location 'http://localhost:8001/sync' \
   --header 'Content-Type: application/json' \
   --data '{"lookback_days": 365, "forward_days": 35}'
 ```
@@ -926,16 +933,11 @@ curl --location 'https://pf-svc-reference-<hash>-uc.a.run.app/sync' \
 
 ## Error Responses
 
-### 401 Unauthorized
+### 401 / 403 (not emitted by this service)
 
-**Cause:** Missing or invalid `X-API-Key`
-
-**Response:**
-```json
-{
-  "detail": "Invalid or missing API key"
-}
-```
+This service does not authenticate callers. A `401` or `403` seen in production comes
+from the API Gateway, `pf-svc-gateway-proxy`, or Cloud Run IAM, not from this
+application.
 
 ### 404 Not Found
 
@@ -981,7 +983,7 @@ possible, while the complete traceback is recorded in structured service logs:
 ```
 
 If the response detail contains credentials or other sensitive data, redact it
-before sharing it. The API key is never included by this handler.
+before sharing it. Credentials are never included by this handler.
 
 ## Interactive Documentation
 
@@ -993,7 +995,6 @@ For interactive API exploration:
 Both provide:
 - Try-it-out functionality
 - Request/response schemas
-- Authentication configuration
 - Example values
 
 ## Client Libraries
@@ -1006,9 +1007,10 @@ from decimal import Decimal
 from datetime import date
 
 class PfSvcReferenceClient:
-    def __init__(self, base_url: str, api_key: str):
+    def __init__(self, base_url: str, headers: dict[str, str] | None = None):
         self.base_url = base_url
-        self.headers = {"X-API-Key": api_key}
+        # Local: no headers needed. Via the gateway: the gateway-defined JWT header.
+        self.headers = headers or {}
     
     def get_exchange_rate(self, currency: str, rate_date: date) -> Decimal:
         response = requests.get(
@@ -1029,7 +1031,7 @@ class PfSvcReferenceClient:
         return Decimal(response.json()["value"])
 
 # Usage
-client = PfSvcReferenceClient("http://localhost:8001", "your-api-key")
+client = PfSvcReferenceClient("http://localhost:8001")
 usd_rate = client.get_exchange_rate("USD", date(2024, 1, 15))
 uf_value = client.get_uf_value(2024, 1)
 ```
