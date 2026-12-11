@@ -249,7 +249,7 @@ REFERENCE_BCCH_API_PASSWORD=your-password
 make run
 
 # Test /sync endpoint (fetches real data)
-curl -X POST -H "X-API-Key: your-key" http://localhost:8001/sync
+curl -X POST http://localhost:8001/sync
 ```
 
 #### Corporate network gotcha (VPN)

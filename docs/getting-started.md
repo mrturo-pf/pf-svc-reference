@@ -46,12 +46,7 @@ cd ../pf-svc-reference
 make env-write
 ```
 
-This creates `.env` from `.env.example`. **Important:** Edit `.env` and set a secure API key:
-
-```bash
-# Edit .env
-PF_SVC_API_KEY=your-secure-api-key-here
-```
+This creates `.env` with the local defaults (database URL and tooling settings).
 
 `.env` also ships with generic (non-functional) placeholder values for
 `CORPORATIVE_PIP_INDEX`/`CORPORATIVE_NPM_REGISTRY`/`CORPORATIVE_PROXY` — see
@@ -59,7 +54,8 @@ PF_SVC_API_KEY=your-secure-api-key-here
 for how to override them and why VPN auto-detection silently no-ops without an
 override.
 
-The API key is required for all authenticated endpoints (all except `/health`).
+No API key or other credential is needed locally: the service performs no
+application-level authentication (see [`api.md`](api.md#authentication)).
 
 ## Step 5: Run the service
 
@@ -79,23 +75,19 @@ Open your browser and navigate to:
 http://localhost:8001/docs
 ```
 
-1. Click **Authorize** button (top right)
-2. Enter your `PF_SVC_API_KEY` from `.env`
-3. Click **Authorize** then **Close**
-4. Try the `GET /monetary-units` endpoint
+Try the `GET /monetary-units` endpoint with **Try it out** (no authorization step).
 
 ### Option B: curl (Terminal)
 
 ```bash
-# Health check (no auth required)
+# Health check
 curl http://localhost:8001/health
 
-# List monetary units: fiat currencies + index units like UF/UTM (requires API key)
-curl -H "X-API-Key: your-api-key-here" http://localhost:8001/monetary-units
+# List monetary units: fiat currencies + index units like UF/UTM 
+curl http://localhost:8001/monetary-units
 
 # Get UF value for a specific month
-curl -H "X-API-Key: your-api-key-here" \
-  "http://localhost:8001/economic-indices/value?code=UF&year=2024&month=1"
+curl "http://localhost:8001/economic-indices/value?code=UF&year=2024&month=1"
 ```
 
 Expected response for `/monetary-units`:
@@ -170,16 +162,6 @@ kill -9 <PID>
 # Or use a different port
 uvicorn rates.interfaces.api.main:app --port 8002 --reload
 ```
-
-### API key not working
-
-**Error:** `403 Forbidden` when calling endpoints
-
-**Solution:**
-1. Check `.env` file contains `PF_SVC_API_KEY=...`
-2. Restart the service after editing `.env`
-3. In Swagger UI, use the **Authorize** button (not query param)
-4. In curl, use header: `-H "X-API-Key: your-key"`
 
 ## Interactive Documentation
 

@@ -36,8 +36,8 @@ Cloud Run Job before this service receives traffic.
 
 **Calls:** `pf-svc-common/.github/workflows/gcp-setup-reusable.yml`.
 
-Creates the Artifact Registry repository and placeholder Secret Manager secrets
-(`PF_SVC_REFERENCE_DATABASE_URL`, `PF_SVC_API_KEY`). Run this once before the very first deploy;
+Creates the Artifact Registry repository and placeholder Secret Manager secret
+(`PF_SVC_REFERENCE_DATABASE_URL`). Run this once before the very first deploy;
 see the full manual setup checklist in the header comment of `deploy.yml`.
 
 ### `debug.yml` — Debug CI (manual)
@@ -64,8 +64,8 @@ full one-time `gcloud` setup script.
 | `GH_PAT` | GitHub PAT (repo scope), only needed if `pf-svc-common` or `pf-db` become private |
 | `MAIL_SERVER`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM`, `MAIL_TO` | SMTP config for the Notify jobs |
 
-Secret Manager secrets (`PF_SVC_REFERENCE_DATABASE_URL`, `PF_SVC_API_KEY`) are injected
-automatically by the reusable deploy workflow — they are not GitHub secrets.
+Secret Manager secrets (`PF_SVC_REFERENCE_DATABASE_URL`) is injected
+automatically by the reusable deploy workflow — it is not a GitHub secret.
 
 ## Deployment approval
 

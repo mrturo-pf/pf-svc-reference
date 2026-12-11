@@ -155,9 +155,10 @@ and income tax brackets sourced from Mindicador and Banco Central de Chile.
 
 ## Authentication
 
-Local direct execution does not require a client API key. In GCP, client API-key
-validation belongs to the API Gateway; this service relies on Cloud Run IAM and the
-authenticated gateway/proxy path.
+This service performs no application-level authentication and does not read
+`X-API-Key`. Local direct execution needs no credentials. In GCP, user JWT validation
+belongs to the API Gateway and `pf-svc-gateway-proxy`; this service relies on Cloud Run
+IAM and the authenticated gateway/proxy path. `GET /health` is liveness only.
 """
 
 _OPENAPI_TAGS = [
