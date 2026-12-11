@@ -4,7 +4,7 @@ Complete endpoint documentation for pf-svc-reference: authentication, endpoints,
 
 ## Error classification baseline
 
-Use the [IMP-006 error baseline and adoption checklist](https://github.com/mrturo-pf/pf-improvements/blob/main/improvements/IMP-006-ecosystem-http-error-baseline/adoption-release-checklist.md) when classifying sanitized contract, dependency, application, and infrastructure evidence.
+Use the [error baseline and adoption checklist](https://github.com/mrturo-pf/pf-improvements/blob/main/improvements/IMP-006-ecosystem-http-error-baseline/adoption-release-checklist.md) when classifying sanitized contract, dependency, application, and infrastructure evidence.
 
 ## Request correlation
 
