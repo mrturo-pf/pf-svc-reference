@@ -11,7 +11,7 @@ The credential `pf-svc-reference` actually needs for the Google Drive OAuth manu
 recovery procedure (`gdrive-oauth-client-secret.json`) does **not** live
 here — it lives at the **ecosystem root**,
 `../../../secrets/pf-svc-reference/gdrive-oauth-client-secret.json`. See
-[`../../../secrets/README.md`](../../../secrets/README.md) and
+[`../../../secrets/README.md`](https://github.com/mrturo-pf/pf-base/blob/main/secrets/README.md) and
 [`../docs/google-drive-credentials-setup.md`](../docs/google-drive-credentials-setup.md)
 for the full story. That's the one file needed for that rare/manual flow;
 routine `POST /exports/financial-data` uses Application Default Credentials
