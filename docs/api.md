@@ -217,6 +217,8 @@ Results preserve the request order. Exchange rates use the same database
 and provider fallback chain as `GET /exchange-rates/value`.
 
 
+#### Refresh exchange rates
+
 **POST /exchange-rates/refresh**
 
 Upsert exchange rates, either from values you supply yourself ("manual"
@@ -648,6 +650,8 @@ period is not stored; one missing period does not fail the rest of the batch.
 Results preserve the request order. The endpoint reads stored index values;
 it does not trigger provider fallback.
 
+
+#### Refresh economic indices
 
 **POST /economic-indices/refresh**
 
