@@ -358,5 +358,5 @@ pf-svc-reference is the **single writer** to its owned tables. Other services ar
 - [pf-db README](https://github.com/mrturo-pf/pf-db/blob/main/README.md) - Database repository overview
 - [pf-db AGENTS.md](https://github.com/mrturo-pf/pf-db/blob/main/AGENTS.md) - Migration workflow and invariants
 - [Development Guide](development.md#database-setup) - Local database setup
-- [Deployment Guide](deployment.md#github-secrets) - Production database configuration
+- [Deployment Guide](deployment.md#deployment-and-runtime-configuration) - Production database configuration
 - [API Reference](api.md) - Endpoints for accessing financial data
