@@ -156,9 +156,10 @@ and income tax brackets sourced from Mindicador and Banco Central de Chile.
 ## Authentication
 
 This service performs no application-level authentication and does not read
-`X-API-Key`. Local direct execution needs no credentials. In GCP, user JWT validation
-belongs to the API Gateway and `pf-svc-gateway-proxy`; this service relies on Cloud Run
-IAM and the authenticated gateway/proxy path. `GET /health` is liveness only.
+`X-API-Key`. User and workload authentication belong to the API Gateway and
+`pf-svc-gateway-proxy`; this service ignores the `X-PF-Principal-Type`,
+`X-PF-Principal`, and `X-PF-Scope` headers and relies on Cloud Run IAM. Local direct
+execution needs no credentials. `GET /health` is liveness only.
 """
 
 _OPENAPI_TAGS = [
