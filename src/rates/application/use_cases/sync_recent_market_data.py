@@ -93,7 +93,7 @@ class SyncRecentMarketData:
             )
         )
         years = {d.year for d in monthly_dates}
-        upserted_brackets = await self._sync_income_tax_brackets(years)
+        upserted_brackets = await self._sync_income_tax_brackets(years, today)
         return dataclasses.replace(rates_result, upserted_brackets=upserted_brackets)
 
     async def execute_request(
@@ -308,12 +308,19 @@ class SyncRecentMarketData:
                 remaining_requests[code] = missing_periods
         return remaining_requests
 
-    async def _sync_income_tax_brackets(self, years: set[int]) -> int:
-        """Fetch and persist income tax brackets for years not yet in the DB."""
+    async def _sync_income_tax_brackets(self, years: set[int], today: date) -> int:
+        """Fetch and persist income tax brackets for years not fully stored.
+
+        A year is complete only when brackets exist for every month expected
+        so far: all 12 for past years, months 1 through ``today.month`` for the
+        current year. Incomplete years are refetched whole; upserts are
+        idempotent.
+        """
         upserted = 0
         for year in sorted(years):
             existing = await self._reference_repository.list_income_tax_brackets(year)
-            if existing:
+            stored_months = {bracket.valid_from.month for bracket in existing}
+            if self._expected_bracket_months(year, today) <= stored_months:
                 continue
             brackets = await self._bracket_provider.fetch_income_tax_brackets(year)
             if not brackets:
@@ -326,6 +333,11 @@ class SyncRecentMarketData:
                 brackets
             )
         return upserted
+
+    def _expected_bracket_months(self, year: int, today: date) -> set[int]:
+        """Return the months whose brackets should be stored for the year."""
+        last_month = 12 if year < today.year else today.month
+        return set(range(1, last_month + 1))
 
     def _build_daily_dates(
         self, today: date, lookback_days: int = _LOOKBACK_DAYS
