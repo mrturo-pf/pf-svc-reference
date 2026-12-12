@@ -872,18 +872,23 @@ curl -X POST \
 
 **POST /sync**
 
-Rolling sync of missing market data. Fetches exchange rates and income
-tax brackets for the requested window, plus economic indices -- but
-**`lookback_days` only applies to exchange rates**; economic indices
-(`IPC_CL`) are always synced for a fixed rolling 12-month window ending
-today, regardless of what `lookback_days`/`forward_days` you pass (see
-`SyncRecentMarketData._build_monthly_dates` in
-`src/rates/application/use_cases/sync_recent_market_data.py`). This
+Rolling sync of missing market data. Fetches exchange rates, economic
+indices (`IPC_CL`), and income tax brackets for the requested window. The
+monthly window (economic indices and the years considered for brackets) is
+derived from `lookback_days` (`max(1, lookback_days // 30)` months ending at
+the current month; see `SyncRecentMarketData._build_monthly_dates` in
+`src/rates/application/use_cases/sync_recent_market_data.py`). A bracket year
+is skipped only when brackets are stored for every expected month (all 12 for
+past years, months 1 through the current month for the current year);
+otherwise the whole year is refetched and upserted idempotently. A year
+with any expected month the provider does not publish (for example the latest
+month, before it is released) is therefore refetched on every sync (harmless,
+since upserts are idempotent). This
 endpoint is meant for routine "catch up on what's missing recently"
-syncs (e.g. a daily/weekly cron), not for a historical backfill of
-`REF_ECON_INDEX` further back than 12 months -- use
+syncs (e.g. a daily/weekly cron); for a deep historical backfill of
+`REF_ECON_INDEX` use
 [`POST /economic-indices/refresh`](#refresh-economic-indices) with
-`fetch_economic_indices` for that instead.
+`fetch_economic_indices` instead.
 
 **Authentication:** Required
 
@@ -896,7 +901,7 @@ syncs (e.g. a daily/weekly cron), not for a historical backfill of
 ```
 
 **Defaults:**
-- `lookback_days`: 365 (exchange rates only -- max `MAX_LOOKBACK_DAYS`, 7300)
+- `lookback_days`: 365 (max `MAX_LOOKBACK_DAYS`, 7300)
 - `forward_days`: 35 (exchange rates only, e.g. pre-published `UF` values)
 
 **Response:**
@@ -908,12 +913,15 @@ syncs (e.g. a daily/weekly cron), not for a historical backfill of
 }
 ```
 
+`brackets_upserted` counts every row upserted for a refetched year, including
+rows already stored (a year missing one month reports the whole year's rows).
+
 **Example:**
 ```bash
 # Use defaults
 curl -X POST http://localhost:8001/sync
 
-# Custom exchange-rate window (does not affect economic indices)
+# Custom lookback/forward window
 curl -X POST \
   -H "Content-Type: application/json" \
   -d '{"lookback_days": 180, "forward_days": 60}' \

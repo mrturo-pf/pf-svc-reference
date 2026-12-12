@@ -15,6 +15,7 @@ from rates.application.dto import (
     RefreshRatesResultDTO,
     SyncRecentMarketDataResultDTO,
 )
+from rates.application.ports.rate_provider import IncomeTaxBracketProvider
 from rates.application.use_cases.sync_recent_market_data import (
     SyncRecentMarketData,
 )
@@ -86,26 +87,40 @@ class StubMarketDataRepository:
 class StubReferenceDataRepository:
     """Test double for ReferenceDataRepository with controllable bracket data."""
 
-    def __init__(self, existing_years: set[int] | None = None) -> None:
-        """Initialize the instance."""
-        self._existing_years = existing_years or set()
+    def __init__(
+        self,
+        existing_years: set[int] | None = None,
+        months_by_year: dict[int, set[int]] | None = None,
+        rows_per_month: int = 1,
+    ) -> None:
+        """Initialize the instance.
+
+        ``existing_years`` stores a full 12 months for each year;
+        ``months_by_year`` stores only the listed months for a year.
+        """
+        self._months_by_year = {
+            year: set(range(1, 13)) for year in existing_years or ()
+        }
+        self._months_by_year.update(months_by_year or {})
+        self._rows_per_month = rows_per_month
         self.upserted: list[IncomeTaxBracketWriteDTO] = []
 
     async def list_income_tax_brackets(
         self, year: int | None = None
     ) -> list[IncomeTaxBracketDTO]:
-        """Return a non-empty list for years already in the DB, empty otherwise."""
-        if year is not None and year not in self._existing_years:
-            return []
+        """Return the stored brackets of ``year`` (2026 when no year is given)."""
+        months = self._months_by_year.get(year or 2026, set())
         return [
             IncomeTaxBracketDTO(
-                valid_from=date(year or 2026, 1, 1),
+                valid_from=date(year or 2026, month, 1),
                 valid_to=None,
-                lower_bound_utm=Decimal("0"),
+                lower_bound_utm=Decimal(row),
                 upper_bound_utm=None,
                 marginal_rate=Decimal("0.04"),
                 rebate_utm=Decimal("0"),
             )
+            for month in sorted(months)
+            for row in range(self._rows_per_month)
         ]
 
     async def upsert_income_tax_brackets(
@@ -353,6 +368,193 @@ async def test_execute_skips_years_with_existing_brackets() -> None:
 
     assert result.upserted_brackets == 0
     assert reference_repository.upserted == []
+
+
+class RecordingBracketProvider(StubBracketProvider):
+    """Bracket provider stub recording the years it was asked for."""
+
+    def __init__(self) -> None:
+        """Initialize the instance."""
+        self.requested_years: list[int] = []
+
+    async def fetch_income_tax_brackets(
+        self, year: int
+    ) -> list[IncomeTaxBracketWriteDTO]:
+        """Record the year and delegate to the stub."""
+        self.requested_years.append(year)
+        return await super().fetch_income_tax_brackets(year)
+
+
+class RecordingEmptyBracketProvider:
+    """Bracket provider stub recording requested years and returning nothing."""
+
+    def __init__(self) -> None:
+        """Initialize the instance."""
+        self.requested_years: list[int] = []
+
+    async def fetch_income_tax_brackets(
+        self, year: int
+    ) -> list[IncomeTaxBracketWriteDTO]:
+        """Record the year and return no brackets."""
+        self.requested_years.append(year)
+        return []
+
+
+async def _run_bracket_sync(
+    today: date,
+    reference_repository: StubReferenceDataRepository,
+    provider: IncomeTaxBracketProvider,
+) -> SyncRecentMarketDataResultDTO:
+    """Run execute() with the given bracket stubs and a fixed today."""
+    use_case = SyncRecentMarketData(
+        StubMarketDataRepository(),
+        StubFxProvider(),  # type: ignore[arg-type]
+        StubIndexProvider(),  # type: ignore[arg-type]
+        reference_repository,
+        provider,
+        today_provider=lambda: today,
+    )
+    return await use_case.execute()
+
+
+@pytest.mark.asyncio
+async def test_execute_skips_complete_years_without_provider_call() -> None:
+    """Years with every expected month stored are not fetched."""
+    today = date(2026, 3, 10)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: {1, 2, 3}}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert result.upserted_brackets == 0
+    assert provider.requested_years == []
+    assert reference_repository.upserted == []
+
+
+@pytest.mark.asyncio
+async def test_execute_refetches_current_year_missing_latest_months() -> None:
+    """A current year lacking the latest month(s) is refetched and upserted."""
+    today = date(2026, 3, 10)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: {1}}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert provider.requested_years == [2026]
+    assert result.upserted_brackets == 1
+    assert [b.valid_from.year for b in reference_repository.upserted] == [2026]
+
+
+@pytest.mark.asyncio
+async def test_execute_refetches_past_year_with_eleven_of_twelve_months() -> None:
+    """A past year missing one month is refetched."""
+    today = date(2026, 3, 10)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 12)), 2026: {1, 2, 3}}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert provider.requested_years == [2025]
+    assert result.upserted_brackets == 1
+
+
+@pytest.mark.asyncio
+async def test_execute_skips_complete_years_regardless_of_rows_per_month() -> None:
+    """Completeness depends on months present, not on the row count."""
+    today = date(2026, 3, 10)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: {1, 2, 3}},
+        rows_per_month=7,
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert result.upserted_brackets == 0
+    assert provider.requested_years == []
+
+
+@pytest.mark.asyncio
+async def test_execute_incomplete_year_with_empty_provider_upserts_nothing() -> None:
+    """An incomplete year the provider cannot serve is warned about and skipped."""
+    today = date(2026, 3, 10)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: {1}}
+    )
+
+    provider = RecordingEmptyBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert provider.requested_years == [2026]
+    assert result.upserted_brackets == 0
+    assert reference_repository.upserted == []
+
+
+@pytest.mark.asyncio
+async def test_execute_january_complete_years_are_skipped() -> None:
+    """In January the current year needs only month 1; past years need all 12."""
+    today = date(2026, 1, 15)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: {1}}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert result.upserted_brackets == 0
+    assert provider.requested_years == []
+
+
+@pytest.mark.asyncio
+async def test_execute_january_refetches_current_year_without_brackets() -> None:
+    """In January a current year with no brackets is refetched."""
+    today = date(2026, 1, 15)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13))}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert provider.requested_years == [2026]
+    assert result.upserted_brackets == 1
+
+
+@pytest.mark.asyncio
+async def test_execute_december_refetches_current_year_missing_month() -> None:
+    """In December the current year needs all 12 months; 1-11 is refetched."""
+    today = date(2026, 12, 20)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: set(range(1, 12))}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert provider.requested_years == [2026]
+    assert result.upserted_brackets == 1
+
+
+@pytest.mark.asyncio
+async def test_execute_december_skips_fully_stored_current_year() -> None:
+    """In December the current year with months 1-12 is skipped."""
+    today = date(2026, 12, 20)
+    reference_repository = StubReferenceDataRepository(
+        months_by_year={2025: set(range(1, 13)), 2026: set(range(1, 13))}
+    )
+    provider = RecordingBracketProvider()
+
+    result = await _run_bracket_sync(today, reference_repository, provider)
+
+    assert result.upserted_brackets == 0
+    assert provider.requested_years == []
 
 
 @pytest.mark.asyncio
