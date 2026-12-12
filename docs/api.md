@@ -40,16 +40,59 @@ mechanism no longer exists. Access control is applied outside the application:
 
 - **Production:** traffic reaches this service only through the GCP API Gateway and
   `pf-svc-gateway-proxy`, which calls it with its IAM service identity. The proxy
-  requires a valid Identity Platform user JWT for every business endpoint. Authentication
+  requires a valid Identity Platform user JWT, or an approved workload token authorized
+  for the exact operation (see below), for every business endpoint. Authentication
   does not change the response: reference data (`REF_` tables) is global and is not
   scoped to a user or workspace. Direct Cloud Run URLs are restricted to the
   gateway/proxy path, controlled rollback, and authorized operator diagnostics.
+- **Workload access:** a workload (an approved Google service account, for example the
+  scheduler runner) reaches this service only through `pf-svc-gateway-proxy`. The proxy
+  verifies the workload's Google-signed ID token and authorizes it per scope; a
+  workload has no PF user, workspace, or `ACTIVE` status. User access is unchanged: a
+  verified Identity Platform user who is `ACTIVE`, checked by the proxy as before.
 - **`pf-svc-income`:** currently calls this service directly with a Cloud Run URL and a
   Google identity token. This is a transitional path, not the final architecture.
 - **Health probes:** `GET /health` is liveness only and needs no user JWT. Cloud Run
   startup and liveness probes call it natively.
 - **Local development:** the service runs unauthenticated on `localhost`; call it
   directly with no credentials.
+
+### Workload authentication and scopes
+
+The proxy decides workload access; this service never does. The proxy emits these
+responses for workload requests (this service never emits them):
+
+| Status | Body |
+|---|---|
+| `401` | `{"detail": "Invalid workload authentication."}` |
+| `403` | `{"detail": "Operation not permitted."}` (identical for every denial reason) |
+| `502` | `{"detail": "Workload authentication unavailable."}` |
+
+On the workload path the proxy sets the trusted headers `X-PF-Principal-Type`,
+`X-PF-Principal`, and `X-PF-Scope`, and never forwards caller-supplied `X-PF-*`
+headers. This service **ignores** these headers and makes no authorization decision on
+them.
+
+Workload scopes are defined by the proxy policy. Routes below are as this service
+receives them (the gateway prefixes them with `/reference`):
+
+| Scope | Routes | Enabled by |
+|---|---|---|
+| `reference.sync` | `POST /sync` | the workload-authentication improvement IMP-029 (see [pf-improvements](https://github.com/mrturo-pf/pf-improvements)), only after its separate enabling pull request |
+| `reference.export` | `POST /exports/financial-data`, `GET /exports/jobs`, `GET /exports/jobs/{job_id}`, `POST /exports/jobs/stop`, `POST /exports/jobs/{job_id}/stop` | IMP-045, not yet enabled |
+| `reference.write` | `POST /exchange-rates/refresh`, `POST /economic-indices/refresh`, `POST /income-tax-brackets/refresh` | IMP-046, not yet enabled |
+
+No other route is available to workloads, and only the scopes the proxy enables are
+usable: every grant is empty until the enabling pull request of its improvement, so a
+workload request is denied by the proxy until then.
+
+**Residual risk (IAM-only boundary).** This service enforces nothing on callers beyond
+Cloud Run IAM. Any principal holding `run.invoker` on this service can call
+`POST /sync` and the refresh routes directly, bypassing the proxy policy (including
+the workload limits on `/sync`). The condition that keeps this acceptable is that only
+the `pf-svc-gateway-proxy` runtime service account and the `pf-svc-income` runtime
+service account hold `run.invoker` on this service. IMP-046 owns designing
+reference-side caller verification for every global write route.
 
 ### Calling the service locally
 
@@ -890,7 +933,12 @@ syncs (e.g. a daily/weekly cron); for a deep historical backfill of
 [`POST /economic-indices/refresh`](#refresh-economic-indices) with
 `fetch_economic_indices` instead.
 
-**Authentication:** Required
+**Authentication:** Required. Callers are an `ACTIVE` user (unchanged) or a workload
+holding the `reference.sync` scope, both through `pf-svc-gateway-proxy` (see
+[Authentication](#authentication)). A workload sends no body (empty or `{}`) and no
+query string, so it always gets the defaults (365-day lookback, 35-day forward
+window); any other body or query string is denied by the proxy with `403`. Backfills
+beyond that window stay a user operation.
 
 **Request Body (optional):**
 ```json
