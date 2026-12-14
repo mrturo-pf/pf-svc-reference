@@ -600,3 +600,26 @@ async def test_sync_market_data_returns_upserted_counts() -> None:
         assert body["brackets_upserted"] == 0
     finally:
         app.dependency_overrides.clear()
+
+
+@pytest.mark.asyncio
+async def test_principal_headers_are_ignored() -> None:
+    """Option (b): X-PF-Principal*/X-PF-Scope never change the response."""
+    pf_headers = {
+        "X-PF-Principal-Type": "workload",
+        "X-PF-Principal": "scheduler-runner",
+        "X-PF-Scope": "reference.sync",
+    }
+    app.dependency_overrides[get_market_data_repository] = lambda: (
+        _StubMarketDataRepository()
+    )
+    app.dependency_overrides[get_sync_use_case] = lambda: _StubSyncUseCase()
+    try:
+        async with AsyncClient(**_AUTHED) as client:
+            plain = await client.get("/exchange-rates")
+            with_headers = await client.get("/exchange-rates", headers=pf_headers)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert with_headers.status_code == plain.status_code == 200
+    assert with_headers.json() == plain.json()
