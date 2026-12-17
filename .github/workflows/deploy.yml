@@ -103,7 +103,7 @@ permissions:
 jobs:
   deploy:
     name: Validation
-    uses: mrturo-pf/pf-svc-common/.github/workflows/deploy-reusable.yml@ee1d36c174574e3d0c71f5817c43152a0c20e493
+    uses: mrturo-pf/pf-svc-common/.github/workflows/deploy-reusable.yml@3272b322455be0546ee1778b85481dce3b720640
     with:
       repo_name: pf-svc-reference
       service_name: pf-svc-reference
@@ -119,4 +119,5 @@ jobs:
       # workflow mints a Cloud Run IAM identity token for the deployer service account.
       smoke_url: ''
       smoke_requires_auth: true
+      trivy_ignorefile: .trivyignore
     secrets: inherit
